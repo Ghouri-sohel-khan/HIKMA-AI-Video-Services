@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F3D43B" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>HIKMA Admin Console — Video Portfolio Manager</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <header class="admin-header">
+    <a class="brand" href="index.html" aria-label="HIKMA AI Video Services">
+      <span class="brand-mark" aria-hidden="true">H</span>
+      <span>HIKMA <b>ADMIN CONSOLE</b></span>
+    </a>
+    <div class="header-actions">
+      <span class="user-pill" id="user-email" hidden></span>
+      <a class="btn btn-outline" href="index.html" target="_blank" rel="noopener">View Live Site ↗</a>
+      <button class="btn btn-dark" id="logout-btn" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section class="auth-wrap" id="auth-view" hidden>
+      <div class="card auth-card">
+        <div class="eyebrow"><span class="eyebrow-line"></span> STUDIO ACCESS</div>
+        <h1>Admin <em>Sign in</em></h1>
+        <p class="lead">Sign in with your studio Firebase credentials to upload new videos, manage the portfolio, or update the site WhatsApp number.</p>
+        <form id="login-form" class="stack" novalidate>
+          <label class="field">
+            <span>Email address</span>
+            <input id="login-email" type="email" autocomplete="email" required placeholder="studio@example.com" />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="login-password" type="password" autocomplete="current-password" required placeholder="Enter password" />
+          </label>
+          <div class="form-error" id="login-error" role="alert" hidden></div>
+          <button class="btn btn-primary" id="login-submit" type="submit">Sign in to Dashboard ↗</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="dashboard" id="dashboard-view" hidden>
+      <div class="dash-top">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> LIVE PORTFOLIO CONTROL</div>
+          <h1>Manage <em>HIKMA Videos</em></h1>
+        </div>
+        <div class="stat-strip">
+          <div class="stat-box"><small>DYNAMIC</small><strong id="stat-dynamic">0</strong></div>
+          <div class="stat-box"><small>STATIC VISIBLE</small><strong id="stat-static">29 / 29</strong></div>
+          <div class="stat-box"><small>WHATSAPP</small><strong id="stat-wa">+91 9177777312</strong></div>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Admin sections">
+        <button class="tab active" type="button" role="tab" id="tab-btn-upload" aria-selected="true" aria-controls="panel-upload" data-tab="upload">1. Upload New Video</button>
+        <button class="tab" type="button" role="tab" id="tab-btn-manage" aria-selected="false" aria-controls="panel-manage" data-tab="manage">2. Manage Videos</button>
+        <button class="tab" type="button" role="tab" id="tab-btn-settings" aria-selected="false" aria-controls="panel-settings" data-tab="settings">3. Site Settings</button>
+      </div>
+
+      <section class="tab-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-btn-upload">
+        <div class="card">
+          <h2>Upload a new video</h2>
+          <p class="muted">Videos upload directly to Cloudinary and publish immediately to the top of the matching Category Shelf and filtered grid.</p>
+          <form id="upload-form" class="form-grid" novalidate>
+            <label class="field">
+              <span>Video Title *</span>
+              <input id="up-title" type="text" required maxlength="90" placeholder="e.g., Dr. Sara avatar 01" />
+            </label>
+            <label class="field">
+              <span>Category *</span>
+              <select id="up-category" required></select>
+            </label>
+            <label class="field">
+              <span>Subtitle (optional)</span>
+              <input id="up-subtitle" type="text" maxlength="80" placeholder="e.g., AI avatar · healthcare" />
+            </label>
+            <label class="field">
+              <span>Duration (optional, auto-detected if blank)</span>
+              <input id="up-duration" type="text" maxlength="12" placeholder="e.g., 00:45" />
+            </label>
+            <label class="field">
+              <span>Orientation</span>
+              <select id="up-orientation">
+                <option value="vertical">Vertical (9:16 Portrait)</option>
+                <option value="horizontal">Horizontal (16:9 Landscape)</option>
+                <option value="square">Square (1:1)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Video File (.mp4, .mov, .webm) *</span>
+              <input id="up-video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" required />
+            </label>
+            <label class="field field-full">
+              <span>Custom Poster Image (optional)</span>
+              <input id="up-poster" type="file" accept="image/*" />
+              <small class="hint">Leave empty to auto-generate a Cloudinary thumbnail from the video at 1.5s (<code>so_1.5</code>).</small>
+            </label>
+
+            <div class="progress-wrap field-full" id="upload-progress-wrap" hidden>
+              <div class="progress-head">
+                <span id="upload-status-text">Uploading video…</span>
+                <strong id="upload-percent">0%</strong>
+              </div>
+              <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="upload-progressbar">
+                <span id="upload-progress-fill"></span>
+              </div>
+            </div>
+
+            <div class="form-error field-full" id="upload-error" role="alert" hidden></div>
+
+            <div class="field-full form-actions">
+              <button class="btn btn-primary" id="upload-submit" type="submit">Upload &amp; Publish Video ↗</button>
+              <button class="btn btn-outline" id="upload-reset" type="reset">Clear form</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="panel-manage" role="tabpanel" aria-labelledby="tab-btn-manage" hidden>
+        <div class="card">
+          <div class="section-bar">
+            <div>
+              <h2>Dynamic Videos (Firestore)</h2>
+              <p class="muted">Uploaded videos appear first on the live portfolio. Toggle visibility, edit metadata, or delete.</p>
+            </div>
+            <span class="count-pill" id="dynamic-count-pill">0 videos</span>
+          </div>
+          <div id="dynamic-list" class="video-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-bar">
+            <div>
+              <h2>Existing 29 Static Videos</h2>
+              <p class="muted">Hide or restore built-in portfolio clips on the live site without modifying any repository files.</p>
+            </div>
+            <label class="search-wrap">
+              <span class="sr-only">Filter static videos</span>
+              <input id="static-search" type="search" placeholder="Search static videos…" />
+            </label>
+          </div>
+          <div id="static-list" class="video-list static-list"></div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-btn-settings" hidden>
+        <div class="card settings-card">
+          <h2>Site Settings — WhatsApp Number</h2>
+          <p class="muted">Updates every WhatsApp link, phone link, displayed number, and modal video enquiry button across the live website.</p>
+          <form id="settings-form" class="stack" novalidate>
+            <label class="field">
+              <span>WhatsApp Number</span>
+              <input id="setting-wa" type="tel" inputmode="numeric" required placeholder="919177777312" />
+              <small class="hint">Enter country code without <code>+</code>, spaces, or dashes (e.g., <code>919177777312</code>).</small>
+            </label>
+            <div class="wa-preview">
+              <small>LIVE LINK PREVIEW</small>
+              <div id="wa-preview-text">https://wa.me/919177777312</div>
+            </div>
+            <div class="form-error" id="settings-error" role="alert" hidden></div>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="settings-submit" type="submit">Save WhatsApp Settings ↗</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

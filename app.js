@@ -12,16 +12,110 @@ nav?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () =
 const filters = [...document.querySelectorAll('.filter')];
 const shelvesContainer = document.querySelector('.work-shelves');
 const workGrid = document.querySelector('.work-grid');
-const cards = [...workGrid.querySelectorAll('.work-card')];
+const staticCards = [...workGrid.querySelectorAll('.work-card')];
+
+staticCards.forEach((card) => {
+  const rawVideo = card.querySelector('.poster[data-video]')?.dataset.video || '';
+  const filePart = rawVideo.split('/').pop() || '';
+  try {
+    card.dataset.staticId = decodeURIComponent(filePart);
+  } catch (_) {
+    card.dataset.staticId = filePart;
+  }
+  card.dataset.staticRaw = rawVideo;
+});
 
 const SHELVES = [
-  { key: 'avatar', title: 'AI Avatars' },
-  { key: 'cinematic', title: 'Cinematic' },
-  { key: 'intro', title: 'Studio Intros' },
-  { key: 'animation', title: '3D & Animation' },
-  { key: 'marketing', title: 'Marketing & Ads' },
-  { key: 'social', title: 'Social & Carousel' },
+  { key: 'avatar', title: 'AI Avatars', defaultSubtitle: 'AI avatar' },
+  { key: 'cinematic', title: 'Cinematic', defaultSubtitle: 'Cinematic AI film' },
+  { key: 'intro', title: 'Studio Intros', defaultSubtitle: 'Studio intro' },
+  { key: 'animation', title: '3D & Animation', defaultSubtitle: '3D animation' },
+  { key: 'marketing', title: 'Marketing & Ads', defaultSubtitle: 'Marketing' },
+  { key: 'social', title: 'Social & Carousel', defaultSubtitle: 'Social · carousel' },
 ];
+
+let allCards = [...staticCards];
+let activeCards = [...staticCards];
+let hiddenStaticSet = new Set();
+
+let activeWaDigits = '919177777312';
+let waBase = `https://wa.me/${activeWaDigits}`;
+let defaultWaHref = `${waBase}?text=${encodeURIComponent('Hi HIKMA AI Video Services, I want to discuss a video project.')}`;
+
+const dialog = document.querySelector('.preview-dialog');
+const dialogImage = dialog.querySelector('.dialog-image');
+const dialogVideo = dialog.querySelector('.dialog-video');
+const dialogTitle = dialog.querySelector('#dialog-title');
+const dialogWhatsapp = dialog.querySelector('.dialog-whatsapp');
+const dialogLoading = dialog.querySelector('.dialog-loading');
+const dialogError = dialog.querySelector('.dialog-error');
+const dialogRetry = dialog.querySelector('.dialog-retry');
+let lastTrigger = null;
+let currentVideoSrc = '';
+
+function setLoading(active) {
+  dialogLoading.hidden = !active;
+}
+
+function setError(active) {
+  dialogError.hidden = !active;
+  dialogImage.classList.toggle('has-error', active);
+}
+
+function updateModalWhatsapp(title, category) {
+  if (!dialogWhatsapp) return;
+  const msg = category
+    ? `Hi, I'm interested in a video similar to "${title}" (${category}) from your portfolio.`
+    : `Hi, I'm interested in a video similar to "${title}" from your portfolio.`;
+  dialogWhatsapp.href = `${waBase}?text=${encodeURIComponent(msg)}`;
+}
+
+function loadModalVideo(src, thumb) {
+  setError(false);
+  setLoading(true);
+  dialogVideo.pause();
+  if (thumb) dialogVideo.poster = thumb;
+  else dialogVideo.removeAttribute('poster');
+  currentVideoSrc = src;
+  dialogVideo.src = src;
+  dialogVideo.load();
+  dialogVideo.play().catch(() => {});
+}
+
+function tagPosterOrientation(img) {
+  if (!img.naturalWidth || !img.naturalHeight) return;
+  const poster = img.closest('.poster');
+  const card = img.closest('.work-card');
+  if (!poster) return;
+  let orientation = 'landscape';
+  if (img.naturalHeight > img.naturalWidth) orientation = 'portrait';
+  else if (img.naturalWidth === img.naturalHeight) orientation = 'square';
+  poster.dataset.orientation = orientation;
+  if (card) card.dataset.orientation = orientation;
+}
+
+function attachCardListeners(card) {
+  const poster = card.querySelector('.poster[data-video]');
+  if (poster) {
+    poster.addEventListener('click', () => {
+      const title = poster.dataset.title || '';
+      const category = card.querySelector('.work-meta p')?.textContent?.trim() || '';
+      lastTrigger = poster;
+      dialogTitle.textContent = title;
+      updateModalWhatsapp(title, category);
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      loadModalVideo(poster.dataset.video, poster.querySelector('img')?.getAttribute('src') || '');
+    });
+  }
+  const img = card.querySelector('.poster img');
+  if (img) {
+    if (img.complete) tagPosterOrientation(img);
+    img.addEventListener('load', () => tagPosterOrientation(img));
+  }
+}
+
+staticCards.forEach(attachCardListeners);
 
 function updateShelfButtons(track, prevBtn, nextBtn) {
   const maxScroll = track.scrollWidth - track.clientWidth;
@@ -31,7 +125,6 @@ function updateShelfButtons(track, prevBtn, nextBtn) {
 }
 
 const shelfRefs = SHELVES.map(({ key, title }) => {
-  const matching = cards.filter((card) => (card.dataset.category || '').split(/\s+/).includes(key));
   const shelf = document.createElement('section');
   shelf.className = 'shelf';
   shelf.dataset.shelf = key;
@@ -46,7 +139,6 @@ const shelfRefs = SHELVES.map(({ key, title }) => {
   heading.textContent = title;
   const countBadge = document.createElement('span');
   countBadge.className = 'shelf-count';
-  countBadge.textContent = String(matching.length).padStart(2, '0');
   titleWrap.append(heading, countBadge);
 
   const controls = document.createElement('div');
@@ -81,7 +173,7 @@ const shelfRefs = SHELVES.map(({ key, title }) => {
 
   shelf.append(head, track);
   shelvesContainer.appendChild(shelf);
-  return { key, cards: matching, shelf, track, prevBtn, nextBtn };
+  return { key, cards: [], shelf, countBadge, track, prevBtn, nextBtn };
 });
 
 function refreshAllShelfButtons() {
@@ -102,7 +194,8 @@ function applyFilter(activeButton, revealVisible = false) {
     workGrid.hidden = true;
     delete workGrid.dataset.density;
     shelvesContainer.hidden = false;
-    shelfRefs.forEach(({ cards: shelfCards, track }) => {
+    shelfRefs.forEach(({ cards: shelfCards, shelf, track }) => {
+      shelf.hidden = shelfCards.length === 0;
       shelfCards.forEach((card) => {
         card.classList.remove('is-hidden');
         if (revealVisible) card.classList.add('in-view');
@@ -110,15 +203,22 @@ function applyFilter(activeButton, revealVisible = false) {
       });
       track.scrollLeft = 0;
     });
+    allCards.forEach((card) => {
+      if (!activeCards.includes(card)) {
+        card.classList.add('is-hidden');
+        workGrid.appendChild(card);
+      }
+    });
     requestAnimationFrame(refreshAllShelfButtons);
   } else {
     shelvesContainer.hidden = true;
     workGrid.hidden = false;
     let portraitCount = 0;
     let visibleCount = 0;
-    cards.forEach((card) => {
+    allCards.forEach((card) => {
+      const isAllowed = activeCards.includes(card);
       const categories = (card.dataset.category || '').split(/\s+/).filter(Boolean);
-      const hidden = !categories.includes(filter);
+      const hidden = !isAllowed || !categories.includes(filter);
       card.classList.toggle('is-hidden', hidden);
       if (!hidden) {
         visibleCount += 1;
@@ -131,78 +231,52 @@ function applyFilter(activeButton, revealVisible = false) {
   }
 }
 
+function rebuildGalleryAndCounts() {
+  activeCards = allCards.filter((card) => {
+    const sid = card.dataset.staticId;
+    const sraw = card.dataset.staticRaw;
+    if (sid && (hiddenStaticSet.has(sid) || hiddenStaticSet.has(sraw))) return false;
+    return true;
+  });
+
+  const total = activeCards.length;
+  const padTotal = String(total).padStart(2, '0');
+
+  activeCards.forEach((card, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    const kicker = card.querySelector('.poster-kicker');
+    const workNum = card.querySelector('.work-number');
+    if (kicker) kicker.textContent = `HIKMA VIDEO / ${num}`;
+    if (workNum) workNum.textContent = `${num} / ${padTotal}`;
+  });
+
+  document.querySelectorAll('[data-total-count]').forEach((el) => {
+    el.textContent = String(total);
+  });
+
+  filters.forEach((btn) => {
+    const key = btn.dataset.filter;
+    const span = btn.querySelector('span');
+    if (!span) return;
+    if (key === 'all') {
+      span.textContent = padTotal;
+    } else {
+      const count = activeCards.filter((c) => (c.dataset.category || '').split(/\s+/).includes(key)).length;
+      span.textContent = String(count).padStart(2, '0');
+    }
+  });
+
+  shelfRefs.forEach((ref) => {
+    ref.cards = activeCards.filter((card) => (card.dataset.category || '').split(/\s+/).includes(ref.key));
+    ref.countBadge.textContent = String(ref.cards.length).padStart(2, '0');
+  });
+
+  const currentActive = filters.find((button) => button.classList.contains('active')) || filters[0];
+  applyFilter(currentActive, true);
+}
+
 filters.forEach((button) => button.addEventListener('click', () => applyFilter(button, true)));
-applyFilter(filters.find((button) => button.classList.contains('active')) || filters[0]);
-
-function tagPosterOrientation(img) {
-  if (!img.naturalWidth || !img.naturalHeight) return;
-  const poster = img.closest('.poster');
-  const card = img.closest('.work-card');
-  if (!poster) return;
-  let orientation = 'landscape';
-  if (img.naturalHeight > img.naturalWidth) orientation = 'portrait';
-  else if (img.naturalWidth === img.naturalHeight) orientation = 'square';
-  poster.dataset.orientation = orientation;
-  if (card) card.dataset.orientation = orientation;
-}
-
-document.querySelectorAll('.poster img').forEach((img) => {
-  if (img.complete) tagPosterOrientation(img);
-  img.addEventListener('load', () => tagPosterOrientation(img));
-});
-
-const dialog = document.querySelector('.preview-dialog');
-const dialogImage = dialog.querySelector('.dialog-image');
-const dialogVideo = dialog.querySelector('.dialog-video');
-const dialogTitle = dialog.querySelector('#dialog-title');
-const dialogWhatsapp = dialog.querySelector('.dialog-whatsapp');
-const dialogLoading = dialog.querySelector('.dialog-loading');
-const dialogError = dialog.querySelector('.dialog-error');
-const dialogRetry = dialog.querySelector('.dialog-retry');
-const WA_BASE = 'https://wa.me/919177777312';
-const DEFAULT_WA_HREF = `${WA_BASE}?text=${encodeURIComponent('Hi HIKMA AI Video Services, I want to discuss a video project.')}`;
-let lastTrigger = null;
-let currentVideoSrc = '';
-
-function setLoading(active) {
-  dialogLoading.hidden = !active;
-}
-
-function setError(active) {
-  dialogError.hidden = !active;
-  dialogImage.classList.toggle('has-error', active);
-}
-
-function updateModalWhatsapp(title, category) {
-  if (!dialogWhatsapp) return;
-  const msg = category
-    ? `Hi, I'm interested in a video similar to "${title}" (${category}) from your portfolio.`
-    : `Hi, I'm interested in a video similar to "${title}" from your portfolio.`;
-  dialogWhatsapp.href = `${WA_BASE}?text=${encodeURIComponent(msg)}`;
-}
-
-function loadModalVideo(src, thumb) {
-  setError(false);
-  setLoading(true);
-  dialogVideo.pause();
-  if (thumb) dialogVideo.poster = thumb;
-  else dialogVideo.removeAttribute('poster');
-  currentVideoSrc = src;
-  dialogVideo.src = src;
-  dialogVideo.load();
-  dialogVideo.play().catch(() => {});
-}
-
-document.querySelectorAll('.poster[data-video]').forEach((poster) => poster.addEventListener('click', () => {
-  const title = poster.dataset.title || '';
-  const category = poster.closest('.work-card')?.querySelector('.work-meta p')?.textContent?.trim() || '';
-  lastTrigger = poster;
-  dialogTitle.textContent = title;
-  updateModalWhatsapp(title, category);
-  dialog.showModal();
-  dialog.scrollTop = 0;
-  loadModalVideo(poster.dataset.video, poster.querySelector('img')?.getAttribute('src') || '');
-}));
+rebuildGalleryAndCounts();
 
 dialogVideo.addEventListener('loadstart', () => {
   if (dialog.open && dialogVideo.getAttribute('src')) {
@@ -248,7 +322,7 @@ dialog.addEventListener('close', () => {
   dialogVideo.removeAttribute('poster');
   dialogVideo.load();
   currentVideoSrc = '';
-  if (dialogWhatsapp) dialogWhatsapp.href = DEFAULT_WA_HREF;
+  if (dialogWhatsapp) dialogWhatsapp.href = defaultWaHref;
   setLoading(false);
   setError(false);
   if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
@@ -267,3 +341,188 @@ if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-mot
 } else items.forEach((item) => item.classList.add('in-view'));
 
 document.querySelector('#year').textContent = new Date().getFullYear();
+
+function formatDisplayNumber(digits) {
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return `+91 ${digits.slice(2)}`;
+  }
+  return `+${digits}`;
+}
+
+function applyDynamicWhatsapp(rawNumber) {
+  const digits = String(rawNumber || '').replace(/\D/g, '');
+  if (digits.length < 10) return;
+
+  activeWaDigits = digits;
+  waBase = `https://wa.me/${digits}`;
+  defaultWaHref = `${waBase}?text=${encodeURIComponent('Hi HIKMA AI Video Services, I want to discuss a video project.')}`;
+  const formatted = formatDisplayNumber(digits);
+
+  document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
+    const href = link.getAttribute('href') || '';
+    const qIdx = href.indexOf('?');
+    const queryPart = qIdx >= 0 ? href.slice(qIdx) : '';
+    link.setAttribute('href', `${waBase}${queryPart}`);
+  });
+
+  document.querySelectorAll('a[href^="tel:"]').forEach((link) => {
+    link.setAttribute('href', `tel:+${digits}`);
+  });
+
+  document.querySelectorAll('.contact-details a.whatsapp-link, [data-whatsapp-display]').forEach((el) => {
+    el.textContent = `${formatted} ↗`;
+  });
+
+  if (dialog.open && lastTrigger) {
+    const title = lastTrigger.dataset.title || '';
+    const category = lastTrigger.closest('.work-card')?.querySelector('.work-meta p')?.textContent?.trim() || '';
+    updateModalWhatsapp(title, category);
+  }
+}
+
+function normalizeOrientation(raw) {
+  if (raw === 'vertical' || raw === 'portrait') return 'portrait';
+  if (raw === 'horizontal' || raw === 'landscape') return 'landscape';
+  if (raw === 'square') return 'square';
+  return 'portrait';
+}
+
+function createDynamicCardElement(video) {
+  const orientation = normalizeOrientation(video.orientation);
+  const categoryKey = video.category || 'avatar';
+  const shelfMeta = SHELVES.find((s) => s.key === categoryKey);
+  const subtitle = (video.subtitle || '').trim() || (shelfMeta ? shelfMeta.defaultSubtitle : categoryKey);
+  const title = video.title || 'Untitled video';
+  const duration = (video.duration || '').trim();
+
+  const article = document.createElement('article');
+  article.className = 'work-card reveal in-view';
+  article.dataset.category = categoryKey;
+  article.dataset.orientation = orientation;
+  article.dataset.dynamicId = video.id || '';
+
+  const btn = document.createElement('button');
+  btn.className = 'poster';
+  btn.dataset.orientation = orientation;
+  btn.dataset.video = video.videoUrl || '';
+  btn.dataset.title = title;
+  if (duration) btn.dataset.duration = duration;
+  btn.setAttribute('aria-label', `Play ${title}`);
+
+  const img = document.createElement('img');
+  img.src = video.posterUrl || '';
+  img.alt = `Video thumbnail: ${title}`;
+  img.loading = 'lazy';
+
+  const kicker = document.createElement('span');
+  kicker.className = 'poster-kicker';
+  kicker.textContent = 'HIKMA VIDEO';
+
+  const label = document.createElement('span');
+  label.className = 'poster-label';
+  label.textContent = 'PLAY FULL VIDEO';
+
+  btn.append(img, kicker, label);
+
+  if (duration) {
+    const time = document.createElement('span');
+    time.className = 'poster-time';
+    time.textContent = duration;
+    btn.appendChild(time);
+  }
+
+  const play = document.createElement('span');
+  play.className = 'poster-play';
+  play.setAttribute('aria-hidden', 'true');
+  play.textContent = '▶';
+  btn.appendChild(play);
+
+  const meta = document.createElement('div');
+  meta.className = 'work-meta';
+
+  const textWrap = document.createElement('div');
+  const h3 = document.createElement('h3');
+  h3.textContent = title;
+  const p = document.createElement('p');
+  p.textContent = subtitle;
+  textWrap.append(h3, p);
+
+  const num = document.createElement('span');
+  num.className = 'work-number';
+  num.textContent = '01 / 29';
+
+  meta.append(textWrap, num);
+  article.append(btn, meta);
+
+  attachCardListeners(article);
+  return article;
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ]);
+}
+
+async function syncFromFirebase() {
+  try {
+    const [{ firebaseConfig }, { initializeApp }, firestore] = await withTimeout(
+      Promise.all([
+        import('./firebase-config.js'),
+        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),
+      ]),
+      5000
+    );
+
+    const fbApp = initializeApp(firebaseConfig);
+    const db = firestore.getFirestore(fbApp);
+
+    const [siteResult, videosResult] = await withTimeout(
+      Promise.allSettled([
+        firestore.getDoc(firestore.doc(db, 'settings', 'site')),
+        firestore.getDocs(
+          firestore.query(
+            firestore.collection(db, 'videos'),
+            firestore.orderBy('createdAt', 'desc')
+          )
+        ),
+      ]),
+      6000
+    );
+
+    let needsRebuild = false;
+
+    if (siteResult.status === 'fulfilled' && siteResult.value.exists()) {
+      const siteData = siteResult.value.data();
+      if (siteData.whatsappNumber) {
+        applyDynamicWhatsapp(siteData.whatsappNumber);
+      }
+      if (Array.isArray(siteData.hiddenStaticVideos)) {
+        hiddenStaticSet = new Set(siteData.hiddenStaticVideos.map(String));
+        needsRebuild = true;
+      }
+    }
+
+    if (videosResult.status === 'fulfilled') {
+      const dynamicDocs = videosResult.value.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((v) => v.visible !== false && v.videoUrl);
+
+      if (dynamicDocs.length > 0) {
+        const dynamicElements = dynamicDocs.map(createDynamicCardElement);
+        allCards = [...dynamicElements, ...staticCards];
+        needsRebuild = true;
+      }
+    }
+
+    if (needsRebuild) {
+      rebuildGalleryAndCounts();
+    }
+  } catch (_) {
+    // Graceful fallback: static portfolio and default WhatsApp number stay active
+  }
+}
+
+syncFromFirebase();
