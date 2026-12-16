@@ -11,14 +11,35 @@ nav?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () =
 
 const filters = [...document.querySelectorAll('.filter')];
 const cards = [...document.querySelectorAll('.work-card')];
-filters.forEach((button) => button.addEventListener('click', () => {
-  filters.forEach((item) => item.classList.toggle('active', item === button));
-  const filter = button.dataset.filter;
-  cards.forEach((card) => {
-    const categories = card.dataset.category.split(' ');
-    card.classList.toggle('is-hidden', filter !== 'all' && !categories.includes(filter));
+
+function updateGallerySlots() {
+  const visibleCards = cards.filter((card) => !card.classList.contains('is-hidden'));
+  const isSolo = visibleCards.length === 1;
+  visibleCards.forEach((card, index) => {
+    card.dataset.slot = String((index % 6) + 1);
+    if (isSolo) card.dataset.solo = 'true';
+    else delete card.dataset.solo;
   });
-}));
+}
+
+function applyFilter(activeButton, revealVisible = false) {
+  const filter = activeButton?.dataset.filter || 'all';
+  filters.forEach((item) => {
+    const isActive = item === activeButton;
+    item.classList.toggle('active', isActive);
+    item.setAttribute('aria-pressed', String(isActive));
+  });
+  cards.forEach((card) => {
+    const categories = (card.dataset.category || '').split(/\s+/).filter(Boolean);
+    const hidden = filter !== 'all' && !categories.includes(filter);
+    card.classList.toggle('is-hidden', hidden);
+    if (revealVisible && !hidden) card.classList.add('in-view');
+  });
+  updateGallerySlots();
+}
+
+filters.forEach((button) => button.addEventListener('click', () => applyFilter(button, true)));
+applyFilter(filters.find((button) => button.classList.contains('active')) || filters[0]);
 
 const dialog = document.querySelector('.preview-dialog');
 const dialogVideo = dialog.querySelector('.dialog-video');
