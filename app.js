@@ -37,6 +37,7 @@ const SHELVES = [
 let allCards = [...staticCards];
 let activeCards = [...staticCards];
 let hiddenStaticSet = new Set();
+let deletedStaticSet = new Set();
 
 let activeWaDigits = '919177777312';
 let waBase = `https://wa.me/${activeWaDigits}`;
@@ -235,7 +236,9 @@ function rebuildGalleryAndCounts() {
   activeCards = allCards.filter((card) => {
     const sid = card.dataset.staticId;
     const sraw = card.dataset.staticRaw;
-    if (sid && (hiddenStaticSet.has(sid) || hiddenStaticSet.has(sraw))) return false;
+    if (sid && (hiddenStaticSet.has(sid) || hiddenStaticSet.has(sraw) || deletedStaticSet.has(sid) || deletedStaticSet.has(sraw))) {
+      return false;
+    }
     return true;
   });
 
@@ -501,6 +504,35 @@ async function syncFromFirebase() {
       }
       if (Array.isArray(siteData.hiddenStaticVideos)) {
         hiddenStaticSet = new Set(siteData.hiddenStaticVideos.map(String));
+        needsRebuild = true;
+      }
+      if (Array.isArray(siteData.deletedStaticVideos)) {
+        deletedStaticSet = new Set(siteData.deletedStaticVideos.map(String));
+        needsRebuild = true;
+      }
+      if (siteData.staticVideoOverrides && typeof siteData.staticVideoOverrides === 'object') {
+        const overrides = siteData.staticVideoOverrides;
+        staticCards.forEach((card) => {
+          const ov = overrides[card.dataset.staticId] || overrides[card.dataset.staticRaw];
+          if (!ov || typeof ov !== 'object') return;
+          if (typeof ov.category === 'string' && ov.category.trim()) {
+            card.dataset.category = ov.category.trim();
+          }
+          if (typeof ov.title === 'string' && ov.title.trim()) {
+            const newTitle = ov.title.trim();
+            const poster = card.querySelector('.poster');
+            const h3 = card.querySelector('.work-meta h3');
+            if (poster) {
+              poster.dataset.title = newTitle;
+              poster.setAttribute('aria-label', `Play ${newTitle}`);
+            }
+            if (h3) h3.textContent = newTitle;
+          }
+          if (typeof ov.subtitle === 'string') {
+            const p = card.querySelector('.work-meta p');
+            if (p) p.textContent = ov.subtitle;
+          }
+        });
         needsRebuild = true;
       }
     }

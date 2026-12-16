@@ -137,8 +137,8 @@
         <div class="card">
           <div class="section-bar">
             <div>
-              <h2>Existing 29 Static Videos</h2>
-              <p class="muted">Hide or restore built-in portfolio clips on the live site without modifying any repository files.</p>
+              <h2>Existing Static Videos</h2>
+              <p class="muted">Rename, recategorize, hide, or delete built-in portfolio clips on the live site without modifying any repository files.</p>
             </div>
             <label class="search-wrap">
               <span class="sr-only">Filter static videos</span>
@@ -147,6 +147,14 @@
           </div>
           <div id="static-list" class="video-list static-list"></div>
         </div>
+
+        <details class="card deleted-card" id="deleted-static-section">
+          <summary class="deleted-summary">
+            <span>Deleted Static Videos (<span id="deleted-count">0</span>)</span>
+            <span class="deleted-hint">Click to view &amp; restore</span>
+          </summary>
+          <div id="deleted-static-list" class="video-list"></div>
+        </details>
       </section>
 
       <section class="tab-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-btn-settings" hidden>

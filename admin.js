@@ -65,6 +65,8 @@ const dynamicList = document.getElementById('dynamic-list');
 const dynamicCountPill = document.getElementById('dynamic-count-pill');
 const staticList = document.getElementById('static-list');
 const staticSearch = document.getElementById('static-search');
+const deletedCountEl = document.getElementById('deleted-count');
+const deletedStaticList = document.getElementById('deleted-static-list');
 
 const settingsForm = document.getElementById('settings-form');
 const settingWa = document.getElementById('setting-wa');
@@ -79,6 +81,8 @@ const toastEl = document.getElementById('toast');
 
 let dynamicVideos = [];
 let hiddenStaticVideos = [];
+let deletedStaticVideos = [];
+let staticVideoOverrides = {};
 let currentWaNumber = DEFAULT_WHATSAPP_NUMBER;
 let toastTimer = null;
 
@@ -144,8 +148,10 @@ function updateStats() {
   const visibleDynamic = dynamicVideos.filter((v) => v.visible !== false).length;
   statDynamic.textContent = `${visibleDynamic} / ${dynamicVideos.length}`;
   const hiddenSet = new Set(hiddenStaticVideos);
-  const visibleStatic = STATIC_VIDEOS.filter((v) => !hiddenSet.has(v.id)).length;
-  statStatic.textContent = `${visibleStatic} / ${STATIC_VIDEOS.length}`;
+  const deletedSet = new Set(deletedStaticVideos);
+  const activeStatic = STATIC_VIDEOS.filter((v) => !deletedSet.has(v.id));
+  const visibleStatic = activeStatic.filter((v) => !hiddenSet.has(v.id)).length;
+  statStatic.textContent = `${visibleStatic} / ${activeStatic.length}`;
   statWa.textContent = formatDisplayNumber(currentWaNumber);
 }
 
@@ -407,19 +413,120 @@ function renderDynamicVideos() {
   updateStats();
 }
 
+function getEffectiveStatic(item) {
+  const ov = staticVideoOverrides[item.id];
+  if (!ov) {
+    return { ...item, isOverridden: false };
+  }
+  return {
+    ...item,
+    title: (ov.title || '').trim() || item.title,
+    subtitle: ov.subtitle !== undefined ? ov.subtitle : item.subtitle,
+    category: ov.category || item.category,
+    isOverridden: true,
+  };
+}
+
+function renderDeletedStaticVideos() {
+  const deletedSet = new Set(deletedStaticVideos);
+  const deletedItems = STATIC_VIDEOS.filter((item) => deletedSet.has(item.id));
+  deletedCountEl.textContent = String(deletedItems.length);
+  deletedStaticList.replaceChildren();
+
+  if (deletedItems.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'No deleted static videos.';
+    deletedStaticList.appendChild(empty);
+    updateStats();
+    return;
+  }
+
+  deletedItems.forEach((rawItem) => {
+    const item = getEffectiveStatic(rawItem);
+    const row = document.createElement('article');
+    row.className = 'video-row is-hidden-item';
+
+    const thumb = document.createElement('img');
+    thumb.className = 'row-thumb';
+    thumb.src = item.posterUrl;
+    thumb.alt = item.title;
+    thumb.loading = 'lazy';
+
+    const info = document.createElement('div');
+    info.className = 'row-info';
+
+    const titleEl = document.createElement('h3');
+    titleEl.className = 'row-title';
+    titleEl.textContent = item.title;
+
+    const badges = document.createElement('div');
+    badges.className = 'row-badges';
+    const catObj = CATEGORIES.find((c) => c.key === item.category);
+    const catBadge = document.createElement('span');
+    catBadge.className = 'badge';
+    catBadge.textContent = catObj ? catObj.shelfTitle : item.category;
+    const delBadge = document.createElement('span');
+    delBadge.className = 'badge badge-hid';
+    delBadge.textContent = 'Deleted';
+    badges.append(catBadge, delBadge);
+
+    const sub = document.createElement('p');
+    sub.className = 'row-sub';
+    sub.textContent = `${item.subtitle} · ${item.id}`;
+    info.append(titleEl, badges, sub);
+
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+    const restoreBtn = document.createElement('button');
+    restoreBtn.type = 'button';
+    restoreBtn.className = 'btn btn-sm btn-outline';
+    restoreBtn.textContent = 'Restore';
+    restoreBtn.addEventListener('click', async () => {
+      restoreBtn.disabled = true;
+      const nextDeleted = deletedStaticVideos.filter((id) => id !== item.id);
+      try {
+        await setDoc(
+          doc(db, 'settings', 'site'),
+          { deletedStaticVideos: nextDeleted, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        deletedStaticVideos = nextDeleted;
+        renderStaticVideos();
+        renderDeletedStaticVideos();
+        showToast(`Restored "${item.title}" to Existing Static Videos.`);
+      } catch (err) {
+        restoreBtn.disabled = false;
+        showToast(err.message || 'Failed to restore static video.', true);
+      }
+    });
+
+    actions.appendChild(restoreBtn);
+    row.append(thumb, info, actions);
+    deletedStaticList.appendChild(row);
+  });
+
+  updateStats();
+}
+
 function renderStaticVideos() {
   const term = staticSearch.value.trim().toLowerCase();
   const hiddenSet = new Set(hiddenStaticVideos);
+  const deletedSet = new Set(deletedStaticVideos);
   staticList.replaceChildren();
 
-  const filtered = STATIC_VIDEOS.filter((item) => {
-    if (!term) return true;
-    return (
-      item.title.toLowerCase().includes(term) ||
-      item.category.toLowerCase().includes(term) ||
-      item.id.toLowerCase().includes(term)
-    );
-  });
+  const filtered = STATIC_VIDEOS
+    .filter((item) => !deletedSet.has(item.id))
+    .map(getEffectiveStatic)
+    .filter((item) => {
+      if (!term) return true;
+      return (
+        item.title.toLowerCase().includes(term) ||
+        item.category.toLowerCase().includes(term) ||
+        (item.subtitle || '').toLowerCase().includes(term) ||
+        item.id.toLowerCase().includes(term)
+      );
+    });
 
   if (filtered.length === 0) {
     const empty = document.createElement('div');
@@ -431,9 +538,11 @@ function renderStaticVideos() {
   }
 
   filtered.forEach((item) => {
+    const rawItem = STATIC_VIDEOS.find((v) => v.id === item.id) || item;
     const isHidden = hiddenSet.has(item.id);
     const row = document.createElement('article');
     row.className = `video-row${isHidden ? ' is-hidden-item' : ''}`;
+    row.dataset.staticId = item.id;
 
     const thumb = document.createElement('img');
     thumb.className = 'row-thumb';
@@ -461,6 +570,12 @@ function renderStaticVideos() {
     visBadge.textContent = isHidden ? 'Hidden' : 'Visible';
 
     badges.append(catBadge, visBadge);
+    if (item.isOverridden) {
+      const editBadge = document.createElement('span');
+      editBadge.className = 'badge badge-edit';
+      editBadge.textContent = 'Edited';
+      badges.appendChild(editBadge);
+    }
 
     const sub = document.createElement('p');
     sub.className = 'row-sub';
@@ -470,6 +585,11 @@ function renderStaticVideos() {
 
     const actions = document.createElement('div');
     actions.className = 'row-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-sm btn-outline';
+    editBtn.textContent = 'Edit / Rename';
 
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
@@ -495,8 +615,154 @@ function renderStaticVideos() {
       }
     });
 
-    actions.appendChild(toggleBtn);
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-sm btn-danger';
+    delBtn.textContent = 'Delete';
+
+    actions.append(editBtn, toggleBtn, delBtn);
     row.append(thumb, info, actions);
+
+    // Inline Edit / Rename Form
+    const editBox = document.createElement('form');
+    editBox.className = 'edit-box';
+    editBox.hidden = true;
+
+    const eTitleWrap = document.createElement('label');
+    eTitleWrap.className = 'field';
+    eTitleWrap.innerHTML = '<span>Title</span>';
+    const eTitle = document.createElement('input');
+    eTitle.type = 'text';
+    eTitle.required = true;
+    eTitle.value = item.title;
+    eTitleWrap.appendChild(eTitle);
+
+    const eCatWrap = document.createElement('label');
+    eCatWrap.className = 'field';
+    eCatWrap.innerHTML = '<span>Category</span>';
+    const eCat = document.createElement('select');
+    populateCategories(eCat, item.category);
+    eCatWrap.appendChild(eCat);
+
+    const eSubWrap = document.createElement('label');
+    eSubWrap.className = 'field';
+    eSubWrap.innerHTML = '<span>Subtitle</span>';
+    const eSub = document.createElement('input');
+    eSub.type = 'text';
+    eSub.value = item.subtitle || '';
+    eSubWrap.appendChild(eSub);
+
+    const eActions = document.createElement('div');
+    eActions.className = 'edit-actions';
+    const saveEditBtn = document.createElement('button');
+    saveEditBtn.type = 'submit';
+    saveEditBtn.className = 'btn btn-sm btn-primary';
+    saveEditBtn.textContent = 'Save';
+    const resetEditBtn = document.createElement('button');
+    resetEditBtn.type = 'button';
+    resetEditBtn.className = 'btn btn-sm btn-warn';
+    resetEditBtn.textContent = 'Reset to Default';
+    const cancelEditBtn = document.createElement('button');
+    cancelEditBtn.type = 'button';
+    cancelEditBtn.className = 'btn btn-sm btn-outline';
+    cancelEditBtn.textContent = 'Cancel';
+    eActions.append(saveEditBtn, resetEditBtn, cancelEditBtn);
+    editBox.append(eTitleWrap, eCatWrap, eSubWrap, eActions);
+    row.appendChild(editBox);
+
+    editBtn.addEventListener('click', () => {
+      editBox.hidden = !editBox.hidden;
+    });
+    cancelEditBtn.addEventListener('click', () => {
+      eTitle.value = item.title;
+      populateCategories(eCat, item.category);
+      eSub.value = item.subtitle || '';
+      editBox.hidden = true;
+    });
+
+    editBox.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newTitle = eTitle.value.trim();
+      if (!newTitle) return;
+      saveEditBtn.disabled = true;
+      const nextOverrides = {
+        ...staticVideoOverrides,
+        [item.id]: {
+          title: newTitle,
+          subtitle: eSub.value.trim(),
+          category: eCat.value,
+        },
+      };
+      try {
+        await setDoc(
+          doc(db, 'settings', 'site'),
+          { staticVideoOverrides: nextOverrides, updatedAt: serverTimestamp() },
+          { mergeFields: ['staticVideoOverrides', 'updatedAt'] }
+        );
+        staticVideoOverrides = nextOverrides;
+        renderStaticVideos();
+        renderDeletedStaticVideos();
+        showToast(`Saved changes for "${newTitle}".`);
+      } catch (err) {
+        saveEditBtn.disabled = false;
+        showToast(err.message || 'Failed to save static video changes.', true);
+      }
+    });
+
+    resetEditBtn.addEventListener('click', async () => {
+      resetEditBtn.disabled = true;
+      const nextOverrides = { ...staticVideoOverrides };
+      delete nextOverrides[item.id];
+      try {
+        await setDoc(
+          doc(db, 'settings', 'site'),
+          { staticVideoOverrides: nextOverrides, updatedAt: serverTimestamp() },
+          { mergeFields: ['staticVideoOverrides', 'updatedAt'] }
+        );
+        staticVideoOverrides = nextOverrides;
+        renderStaticVideos();
+        renderDeletedStaticVideos();
+        showToast(`Reset "${rawItem.title}" to default.`);
+      } catch (err) {
+        resetEditBtn.disabled = false;
+        showToast(err.message || 'Failed to reset static video.', true);
+      }
+    });
+
+    // 2-Step Inline Delete Confirmation
+    let confirmStep = false;
+    let confirmReset = null;
+    delBtn.addEventListener('click', async () => {
+      if (!confirmStep) {
+        confirmStep = true;
+        delBtn.textContent = 'Confirm Delete?';
+        confirmReset = setTimeout(() => {
+          confirmStep = false;
+          delBtn.textContent = 'Delete';
+        }, 4000);
+        return;
+      }
+      clearTimeout(confirmReset);
+      delBtn.disabled = true;
+      const nextDeleted = [...new Set([...deletedStaticVideos, item.id])];
+      try {
+        await setDoc(
+          doc(db, 'settings', 'site'),
+          { deletedStaticVideos: nextDeleted, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        deletedStaticVideos = nextDeleted;
+        renderStaticVideos();
+        renderDeletedStaticVideos();
+        showToast(`Deleted "${item.title}" from the live site.`);
+      } catch (err) {
+        confirmStep = false;
+        delBtn.disabled = false;
+        delBtn.textContent = 'Delete';
+        showToast(err.message || 'Failed to delete static video.', true);
+      }
+    });
+
     staticList.appendChild(row);
   });
 
@@ -524,9 +790,13 @@ async function loadDashboardData() {
     if (siteSnap.exists()) {
       const data = siteSnap.data();
       hiddenStaticVideos = Array.isArray(data.hiddenStaticVideos) ? data.hiddenStaticVideos : [];
+      deletedStaticVideos = Array.isArray(data.deletedStaticVideos) ? data.deletedStaticVideos : [];
+      staticVideoOverrides = (data.staticVideoOverrides && typeof data.staticVideoOverrides === 'object') ? data.staticVideoOverrides : {};
       currentWaNumber = (data.whatsappNumber && String(data.whatsappNumber).replace(/\D/g, '')) || DEFAULT_WHATSAPP_NUMBER;
     } else {
       hiddenStaticVideos = [];
+      deletedStaticVideos = [];
+      staticVideoOverrides = {};
       currentWaNumber = DEFAULT_WHATSAPP_NUMBER;
     }
 
@@ -534,6 +804,7 @@ async function loadDashboardData() {
     updateWaPreview();
     renderDynamicVideos();
     renderStaticVideos();
+    renderDeletedStaticVideos();
   } catch (err) {
     showToast(err.message || 'Failed to load data from Firestore.', true);
   }

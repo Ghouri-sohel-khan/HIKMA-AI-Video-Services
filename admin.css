@@ -465,6 +465,39 @@ h2 {
   border-color: #8c1e12;
 }
 
+.badge-edit {
+  background: var(--yellow-soft);
+  color: var(--ink);
+}
+
+.deleted-card {
+  padding: 18px 24px;
+}
+
+.deleted-summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.deleted-summary::-webkit-details-marker {
+  display: none;
+}
+
+.deleted-hint {
+  color: var(--muted);
+  font: 700 12px var(--mono);
+}
+
+#deleted-static-list {
+  margin-top: 16px;
+}
+
 .row-sub {
   margin: 6px 0 0;
   color: var(--muted);
