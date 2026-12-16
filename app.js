@@ -59,9 +59,12 @@ const dialog = document.querySelector('.preview-dialog');
 const dialogImage = dialog.querySelector('.dialog-image');
 const dialogVideo = dialog.querySelector('.dialog-video');
 const dialogTitle = dialog.querySelector('#dialog-title');
+const dialogWhatsapp = dialog.querySelector('.dialog-whatsapp');
 const dialogLoading = dialog.querySelector('.dialog-loading');
 const dialogError = dialog.querySelector('.dialog-error');
 const dialogRetry = dialog.querySelector('.dialog-retry');
+const WA_BASE = 'https://wa.me/919177777312';
+const DEFAULT_WA_HREF = `${WA_BASE}?text=${encodeURIComponent('Hi HIKMA AI Video Services, I want to discuss a video project.')}`;
 let lastTrigger = null;
 let currentVideoSrc = '';
 
@@ -72,6 +75,14 @@ function setLoading(active) {
 function setError(active) {
   dialogError.hidden = !active;
   dialogImage.classList.toggle('has-error', active);
+}
+
+function updateModalWhatsapp(title, category) {
+  if (!dialogWhatsapp) return;
+  const msg = category
+    ? `Hi, I'm interested in a video similar to "${title}" (${category}) from your portfolio.`
+    : `Hi, I'm interested in a video similar to "${title}" from your portfolio.`;
+  dialogWhatsapp.href = `${WA_BASE}?text=${encodeURIComponent(msg)}`;
 }
 
 function loadModalVideo(src, thumb) {
@@ -87,8 +98,11 @@ function loadModalVideo(src, thumb) {
 }
 
 document.querySelectorAll('.poster[data-video]').forEach((poster) => poster.addEventListener('click', () => {
+  const title = poster.dataset.title || '';
+  const category = poster.closest('.work-card')?.querySelector('.work-meta p')?.textContent?.trim() || '';
   lastTrigger = poster;
-  dialogTitle.textContent = poster.dataset.title;
+  dialogTitle.textContent = title;
+  updateModalWhatsapp(title, category);
   dialog.showModal();
   dialog.scrollTop = 0;
   loadModalVideo(poster.dataset.video, poster.querySelector('img')?.getAttribute('src') || '');
@@ -138,6 +152,7 @@ dialog.addEventListener('close', () => {
   dialogVideo.removeAttribute('poster');
   dialogVideo.load();
   currentVideoSrc = '';
+  if (dialogWhatsapp) dialogWhatsapp.href = DEFAULT_WA_HREF;
   setLoading(false);
   setError(false);
   if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
