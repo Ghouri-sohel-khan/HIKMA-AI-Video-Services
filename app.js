@@ -41,15 +41,33 @@ function applyFilter(activeButton, revealVisible = false) {
 filters.forEach((button) => button.addEventListener('click', () => applyFilter(button, true)));
 applyFilter(filters.find((button) => button.classList.contains('active')) || filters[0]);
 
+function tagPosterOrientation(img) {
+  if (!img.naturalWidth || !img.naturalHeight) return;
+  const poster = img.closest('.poster');
+  if (!poster) return;
+  if (img.naturalHeight > img.naturalWidth) poster.dataset.orientation = 'portrait';
+  else if (img.naturalWidth === img.naturalHeight) poster.dataset.orientation = 'square';
+  else poster.dataset.orientation = 'landscape';
+}
+
+document.querySelectorAll('.poster img').forEach((img) => {
+  if (img.complete) tagPosterOrientation(img);
+  img.addEventListener('load', () => tagPosterOrientation(img));
+});
+
 const dialog = document.querySelector('.preview-dialog');
 const dialogVideo = dialog.querySelector('.dialog-video');
 const dialogTitle = dialog.querySelector('#dialog-title');
 document.querySelectorAll('.poster[data-video]').forEach((poster) => poster.addEventListener('click', () => {
+  const thumb = poster.querySelector('img')?.getAttribute('src') || '';
   dialogVideo.pause();
+  if (thumb) dialogVideo.poster = thumb;
+  else dialogVideo.removeAttribute('poster');
   dialogVideo.src = poster.dataset.video;
   dialogTitle.textContent = poster.dataset.title;
   dialogVideo.load();
   dialog.showModal();
+  dialog.scrollTop = 0;
   dialogVideo.play().catch(() => {});
 }));
 dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
@@ -59,6 +77,7 @@ dialog.addEventListener('click', (event) => {
 dialog.addEventListener('close', () => {
   dialogVideo.pause();
   dialogVideo.removeAttribute('src');
+  dialogVideo.removeAttribute('poster');
   dialogVideo.load();
 });
 
