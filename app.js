@@ -56,29 +56,92 @@ document.querySelectorAll('.poster img').forEach((img) => {
 });
 
 const dialog = document.querySelector('.preview-dialog');
+const dialogImage = dialog.querySelector('.dialog-image');
 const dialogVideo = dialog.querySelector('.dialog-video');
 const dialogTitle = dialog.querySelector('#dialog-title');
-document.querySelectorAll('.poster[data-video]').forEach((poster) => poster.addEventListener('click', () => {
-  const thumb = poster.querySelector('img')?.getAttribute('src') || '';
+const dialogLoading = dialog.querySelector('.dialog-loading');
+const dialogError = dialog.querySelector('.dialog-error');
+const dialogRetry = dialog.querySelector('.dialog-retry');
+let lastTrigger = null;
+let currentVideoSrc = '';
+
+function setLoading(active) {
+  dialogLoading.hidden = !active;
+}
+
+function setError(active) {
+  dialogError.hidden = !active;
+  dialogImage.classList.toggle('has-error', active);
+}
+
+function loadModalVideo(src, thumb) {
+  setError(false);
+  setLoading(true);
   dialogVideo.pause();
   if (thumb) dialogVideo.poster = thumb;
   else dialogVideo.removeAttribute('poster');
-  dialogVideo.src = poster.dataset.video;
-  dialogTitle.textContent = poster.dataset.title;
+  currentVideoSrc = src;
+  dialogVideo.src = src;
   dialogVideo.load();
+  dialogVideo.play().catch(() => {});
+}
+
+document.querySelectorAll('.poster[data-video]').forEach((poster) => poster.addEventListener('click', () => {
+  lastTrigger = poster;
+  dialogTitle.textContent = poster.dataset.title;
   dialog.showModal();
   dialog.scrollTop = 0;
-  dialogVideo.play().catch(() => {});
+  loadModalVideo(poster.dataset.video, poster.querySelector('img')?.getAttribute('src') || '');
 }));
+
+dialogVideo.addEventListener('loadstart', () => {
+  if (dialog.open && dialogVideo.getAttribute('src')) {
+    setError(false);
+    setLoading(true);
+  }
+});
+dialogVideo.addEventListener('waiting', () => {
+  if (dialog.open && dialogVideo.getAttribute('src')) setLoading(true);
+});
+['loadeddata', 'canplay', 'playing'].forEach((evt) => {
+  dialogVideo.addEventListener(evt, () => setLoading(false));
+});
+dialogVideo.addEventListener('error', () => {
+  if (!dialog.open || !dialogVideo.getAttribute('src')) return;
+  setLoading(false);
+  setError(true);
+});
+
+dialogRetry.addEventListener('click', () => {
+  if (!currentVideoSrc) return;
+  loadModalVideo(currentVideoSrc, dialogVideo.getAttribute('poster') || '');
+});
+
 dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', (event) => {
-  if (event.target === dialog) dialog.close();
+  if (event.target !== dialog) return;
+  if (event.detail > 0) {
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (inside) return;
+  }
+  dialog.close();
 });
 dialog.addEventListener('close', () => {
   dialogVideo.pause();
+  if (dialogVideo.readyState > 0) dialogVideo.currentTime = 0;
   dialogVideo.removeAttribute('src');
   dialogVideo.removeAttribute('poster');
   dialogVideo.load();
+  currentVideoSrc = '';
+  setLoading(false);
+  setError(false);
+  if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
+  lastTrigger = null;
 });
 
 const items = document.querySelectorAll('.reveal');
